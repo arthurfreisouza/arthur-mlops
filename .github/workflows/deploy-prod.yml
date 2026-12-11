@@ -70,6 +70,30 @@ jobs:
           echo "subscription_id=$SUBSCRIPTION_ID" >> "$GITHUB_OUTPUT"
           echo "endpoint_name=$ENDPOINT_NAME" >> "$GITHUB_OUTPUT"
 
+      - name: Register model from latest prod training job
+        id: register
+        run: |
+          JOB_NAME=$(az ml job list \
+            --query "[?starts_with(name,'diabetes-train-prod-') && status=='Completed'] | sort_by(@, &creation_context.created_at) | [-1].name" \
+            -o tsv)
+
+          if [ -z "$JOB_NAME" ]; then
+            echo "No completed prod training job found; the ./model folder will be deployed." >&2
+            echo "model_ref=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Registering model from job: $JOB_NAME"
+          VERSION=$(az ml model create \
+            --name diabetes-model \
+            --path "azureml://jobs/$JOB_NAME/outputs/artifacts/paths/model/" \
+            --type mlflow_model \
+            --description "MLflow diabetes model from job $JOB_NAME" \
+            --query version -o tsv)
+
+          echo "Registered diabetes-model version $VERSION"
+          echo "model_ref=azureml:diabetes-model:$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Deploy model to managed online endpoint
         id: deploy
         run: |
@@ -78,7 +102,8 @@ jobs:
             --resource-group "${{ steps.detect.outputs.resource_group }}" \
             --workspace "${{ steps.detect.outputs.workspace }}" \
             --endpoint-name "${{ steps.detect.outputs.endpoint_name }}" \
-            --deployment-name "blue"
+            --deployment-name "blue" \
+            ${{ steps.register.outputs.model_ref != '' && format('--model "{0}"', steps.register.outputs.model_ref) || '' }}
 
       - name: Comment deployment result on pull request
         uses: actions/github-script@v7
