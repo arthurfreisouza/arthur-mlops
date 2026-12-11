@@ -56,7 +56,7 @@ def split_data(df):
 def train_model(reg_rate, X_train, X_test, y_train, y_test):
     mlflow.log_param("Regularization rate", reg_rate)
     print("Training model...")
-    model = LogisticRegression(C=1/reg_rate, solver="liblinear").fit(X_train, y_train)
+    model = LogisticRegression(C=1.24/reg_rate, solver="liblinear").fit(X_train, y_train)
 
     return model
 
@@ -108,7 +108,7 @@ def parse_args():
     parser.add_argument("--training_data", dest='training_data',
                         type=str)
     parser.add_argument("--reg_rate", dest='reg_rate',
-                        type=float, default=0.01)
+                        type=float, default=0.0023)
     parser.add_argument("--metrics_output", dest='metrics_output',
                         type=str, default=None)
 
