@@ -40,7 +40,9 @@ jobs:
 
       - name: Install Azure ML CLI
         run: |
+          az extension remove -n ml || true
           az extension add -n ml -y
+          az version
 
       - name: Detect Azure ML workspace
         id: detect

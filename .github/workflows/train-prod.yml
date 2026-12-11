@@ -30,7 +30,9 @@ jobs:
 
       - name: Install Azure ML CLI
         run: |
+          az extension remove -n ml || true
           az extension add -n ml -y
+          az version
 
       - name: Detect Azure ML workspace
         id: detect
@@ -65,9 +67,20 @@ jobs:
 
           echo "job_name=$JOB_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Stream prod training job
+      - name: Wait for prod training job
         run: |
-          az ml job stream --name "${{ steps.train.outputs.job_name }}"
+          JOB_NAME="${{ steps.train.outputs.job_name }}"
+          STATUS=""
+          for i in $(seq 1 120); do
+            STATUS=$(az ml job show --name "$JOB_NAME" --query status -o tsv)
+            echo "Job status: $STATUS"
+            case "$STATUS" in
+              Completed) break ;;
+              Failed|Canceled) echo "Job ended with status $STATUS" >&2; exit 1 ;;
+            esac
+            sleep 15
+          done
+          [ "$STATUS" = "Completed" ] || { echo "Timed out waiting for job." >&2; exit 1; }
 
       - name: Download prod training outputs
         id: download

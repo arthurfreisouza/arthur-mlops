@@ -31,6 +31,8 @@ def parse_args():
     parser.add_argument("--workspace", dest="workspace", required=True)
     parser.add_argument("--endpoint-name", dest="endpoint_name", default="diabetes-endpoint")
     parser.add_argument("--deployment-name", dest="deployment_name", default="blue")
+    parser.add_argument("--job-name", dest="job_name", default=None,
+                        help="Training job whose MLflow model to deploy (default: latest completed prod job)")
 
     return parser.parse_args()
 
@@ -57,16 +59,39 @@ def ensure_endpoint(ml_client: MLClient, endpoint_name: str) -> ManagedOnlineEnd
         return ml_client.online_endpoints.begin_create_or_update(endpoint).result()
 
 
+def find_latest_prod_job(ml_client: MLClient):
+    # most recent completed prod training job (named diabetes-train-prod-<run id>)
+    jobs = [
+        j for j in ml_client.jobs.list()
+        if (j.name or "").startswith("diabetes-train-prod-") and j.status == "Completed"
+    ]
+    if not jobs:
+        return None
+    jobs.sort(key=lambda j: j.creation_context.created_at, reverse=True)
+    return jobs[0].name
+
+
 def create_or_update_deployment(
     ml_client: MLClient,
     endpoint_name: str,
     deployment_name: str,
+    job_name: str = None,
 ) -> ManagedOnlineDeployment:
-    model = Model(
-        path="./model",
-        type=AssetTypes.MLFLOW_MODEL,
-        description="MLflow diabetes classification model",
-    )
+    job_name = job_name or find_latest_prod_job(ml_client)
+    if job_name:
+        print(f"Deploying model trained by job: {job_name}")
+        model = Model(
+            path=f"azureml://jobs/{job_name}/outputs/artifacts/paths/model/",
+            type=AssetTypes.MLFLOW_MODEL,
+            description=f"MLflow diabetes model from job {job_name}",
+        )
+    else:
+        print("No completed prod training job found; deploying the model in ./model")
+        model = Model(
+            path="./model",
+            type=AssetTypes.MLFLOW_MODEL,
+            description="MLflow diabetes classification model",
+        )
 
     deployment = ManagedOnlineDeployment(
         name=deployment_name,
@@ -105,6 +130,7 @@ def main() -> None:
         ml_client=ml_client,
         endpoint_name=endpoint.name,
         deployment_name=args.deployment_name,
+        job_name=args.job_name,
     )
     print(f"Deployment state: {deployment.provisioning_state}")
 

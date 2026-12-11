@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import mlflow
+import mlflow.sklearn
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -20,6 +21,9 @@ def main(args):
 
     # train model
     model = train_model(args.reg_rate, X_train, X_test, y_train, y_test)
+
+    # log the trained model as an MLflow model so it can be registered and deployed
+    mlflow.sklearn.log_model(model, "model")
 
     # evaluate model
     metrics = eval_model(model, X_test, y_test)
