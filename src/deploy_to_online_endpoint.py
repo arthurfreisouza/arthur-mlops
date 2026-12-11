@@ -12,6 +12,7 @@ from azure.core.exceptions import ResourceNotFoundError
 
 import argparse
 import datetime
+import os
 
 
 def get_data_collector() -> DataCollector:
@@ -71,6 +72,23 @@ def find_latest_prod_job(ml_client: MLClient):
     return jobs[0].name
 
 
+def download_job_model(ml_client: MLClient, job_name: str) -> str:
+    # download the job's artifacts and return the folder that contains the MLmodel file
+    download_dir = os.path.join("downloaded-model", job_name)
+    os.makedirs(download_dir, exist_ok=True)
+    ml_client.jobs.download(name=job_name, download_path=download_dir, all=True)
+
+    for root, _dirs, files in os.walk(download_dir):
+        if "MLmodel" in files:
+            print(f"Found MLflow model in: {root}")
+            return root
+
+    raise RuntimeError(
+        f"No MLflow model (MLmodel file) found in outputs of job {job_name}. "
+        "Check that the training script logs the model with mlflow.sklearn.log_model."
+    )
+
+
 def create_or_update_deployment(
     ml_client: MLClient,
     endpoint_name: str,
@@ -80,8 +98,9 @@ def create_or_update_deployment(
     job_name = job_name or find_latest_prod_job(ml_client)
     if job_name:
         print(f"Deploying model trained by job: {job_name}")
+        model_path = download_job_model(ml_client, job_name)
         model = Model(
-            path=f"azureml://jobs/{job_name}/outputs/artifacts/paths/model/",
+            path=model_path,
             type=AssetTypes.MLFLOW_MODEL,
             description=f"MLflow diabetes model from job {job_name}",
         )
