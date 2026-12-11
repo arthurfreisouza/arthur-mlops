@@ -31,6 +31,8 @@ def parse_args():
     parser.add_argument("--workspace", dest="workspace", required=True)
     parser.add_argument("--endpoint-name", dest="endpoint_name", default="diabetes-endpoint")
     parser.add_argument("--deployment-name", dest="deployment_name", default="blue")
+    parser.add_argument("--model", dest="model", default=None,
+                        help="Registered model reference to deploy, e.g. azureml:diabetes-model:3 (default: ./model)")
 
     return parser.parse_args()
 
@@ -61,12 +63,19 @@ def create_or_update_deployment(
     ml_client: MLClient,
     endpoint_name: str,
     deployment_name: str,
+    model_ref: str = None,
 ) -> ManagedOnlineDeployment:
-    model = Model(
-        path="./model",
-        type=AssetTypes.MLFLOW_MODEL,
-        description="MLflow diabetes classification model",
-    )
+    if model_ref:
+        # a model already registered in the workspace, e.g. "azureml:diabetes-model:3"
+        print(f"Deploying registered model: {model_ref}")
+        model = model_ref
+    else:
+        print("No registered model given; deploying the model in ./model")
+        model = Model(
+            path="./model",
+            type=AssetTypes.MLFLOW_MODEL,
+            description="MLflow diabetes classification model",
+        )
 
     deployment = ManagedOnlineDeployment(
         name=deployment_name,
@@ -105,6 +114,7 @@ def main() -> None:
         ml_client=ml_client,
         endpoint_name=endpoint.name,
         deployment_name=args.deployment_name,
+        model_ref=args.model,
     )
     print(f"Deployment state: {deployment.provisioning_state}")
 

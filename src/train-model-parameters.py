@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import mlflow
+import mlflow.sklearn
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -20,6 +21,9 @@ def main(args):
 
     # train model
     model = train_model(args.reg_rate, X_train, X_test, y_train, y_test)
+
+    # log the trained model as an MLflow model so it can be registered and deployed
+    mlflow.sklearn.log_model(model, "model")
 
     # evaluate model
     metrics = eval_model(model, X_test, y_test)
@@ -56,7 +60,7 @@ def split_data(df):
 def train_model(reg_rate, X_train, X_test, y_train, y_test):
     mlflow.log_param("Regularization rate", reg_rate)
     print("Training model...")
-    model = LogisticRegression(C=1/reg_rate, solver="liblinear").fit(X_train, y_train)
+    model = LogisticRegression(C=1.24/reg_rate, solver="liblinear").fit(X_train, y_train)
 
     return model
 
@@ -108,7 +112,7 @@ def parse_args():
     parser.add_argument("--training_data", dest='training_data',
                         type=str)
     parser.add_argument("--reg_rate", dest='reg_rate',
-                        type=float, default=0.01)
+                        type=float, default=0.0023)
     parser.add_argument("--metrics_output", dest='metrics_output',
                         type=str, default=None)
 
